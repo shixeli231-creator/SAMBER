@@ -1,0 +1,20 @@
+// SAMBER v0.5 Real Workload 2: 512-Element Neural-Net Dot Product
+// Computes r4 = sum_{i=0..511} (W[i] * X[i]) across remote Core 1 SRAM (Bank 1)
+// Automatically crystallizes as REDUCE_ADD and tiles into 2 waves (2 x 256 = 512)!
+
+    LI   r1, 0x1000       // Weights W[0..511] in Core 1 Bank 1
+    LI   r2, 0x1400       // Inputs  X[0..511] in Core 1 Bank 1
+    LI   r3, 0            // i = 0
+    LI   r5, 512          // limit = 512 (2 waves of 256!)
+    LI   r4, 0            // accumulator = 0
+
+dot_loop:
+    ADD  r10, r1, r3
+    LOAD r10, r10, 0      // w = W[i]
+    ADD  r11, r2, r3
+    LOAD r11, r11, 0      // x = X[i]
+    MUL  r12, r10, r11    // w * x
+    ADD  r4,  r4,  r12    // acc += w * x
+    ADDI r3,  r3,  1
+    BLT  r3,  r5,  dot_loop
+    HALT

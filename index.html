@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAMBER v0.4.3 — Real 4-Core RTL Silicon Debugger</title>
+  <style>
+    :root {
+      --bg: #080d1a;
+      --panel: #10182b;
+      --panel-2: #152038;
+      --border: #243352;
+      --text: #e5ecf6;
+      --muted: #8ea0bf;
+      --red: #ef4444;
+      --blue: #38bdf8;
+      --amber: #f59e0b;
+      --emerald: #10b981;
+      --indigo: #818cf8;
+      --purple: #c084fc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-badge {
+      background: linear-gradient(135deg, #f59e0b, #ef4444);
+      color: #080d1a;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+    }
+    .brand small {
+      color: var(--muted);
+      font-size: 12px;
+      display: block;
+    }
+    .race-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .metric-pill {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 11px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      min-width: 92px;
+    }
+    .metric-pill span.lbl { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; }
+    .metric-pill strong { font-size: 14px; font-variant-numeric: tabular-nums; }
+    .metric-pill.win strong { color: var(--emerald); }
+    .metric-pill.amber strong { color: var(--amber); }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(620px, 1.9fr) minmax(320px, 1fr);
+      gap: 14px;
+      padding: 14px;
+      max-width: 1680px;
+      margin: 0 auto;
+    }
+    @media (max-width: 1080px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .diagram-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .legend-item { display: flex; align-items: center; gap: 5px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+    svg#arch-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #060a14;
+      border: 1px solid #1b2844;
+      border-radius: 10px;
+    }
+    .wire-base { fill: none; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.15s, stroke-width 0.15s; }
+    .wire-red { stroke: var(--red); opacity: 0.25; stroke-width: 2; }
+    .wire-blue { stroke: var(--blue); opacity: 0.25; stroke-width: 2; }
+    .wire-rail { stroke: #475569; opacity: 0.5; stroke-width: 2.5; }
+    .wire-active { opacity: 1 !important; stroke-width: 3.8 !important; filter: drop-shadow(0 0 5px currentColor); }
+
+    .core-box { fill: #0d1527; stroke: #2b3c60; stroke-width: 2; rx: 12; }
+    .sub-box { fill: #121d35; stroke: #2c3e66; stroke-width: 1.6; rx: 8; transition: fill 0.15s, stroke 0.15s; }
+    .sub-box.active-R { fill: #2c1420; stroke: var(--red); stroke-width: 2.4; }
+    .sub-box.active-SS { fill: #0d273c; stroke: var(--blue); stroke-width: 2.4; }
+    .sub-box.active-C2 { fill: #2a1d0b; stroke: var(--amber); stroke-width: 2.4; }
+    .sub-box.active-G1 { fill: #2f2008; stroke: var(--amber); stroke-width: 2.6; }
+    .sub-box.active-G2 { fill: #092c22; stroke: var(--emerald); stroke-width: 2.6; }
+    .sub-box.active-G3 { fill: #1b1e42; stroke: var(--indigo); stroke-width: 2.6; }
+
+    .box-title { font-size: 13px; font-weight: 700; fill: #f1f5f9; }
+    .box-sub { font-size: 10px; fill: #94a3b8; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .core-label { font-size: 12px; font-weight: 700; fill: #94a3b8; letter-spacing: 0.04em; }
+    .hw-label { font-size: 11px; font-weight: 700; fill: #cbd5e1; letter-spacing: 0.05em; }
+    .bay-pill { fill: #0a1020; stroke: #334155; stroke-width: 1; rx: 4; }
+    .bay-pill.hot { fill: #0b3326; stroke: var(--emerald); }
+    .bay-pill.shadow { fill: #2b2009; stroke: var(--amber); }
+
+    .controls-stack { display: flex; flex-direction: column; gap: 12px; }
+    label.sec-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      font-weight: 700;
+      display: block;
+      margin-bottom: 6px;
+    }
+    select, button {
+      font-family: inherit;
+      font-size: 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 10px;
+      cursor: pointer;
+    }
+    select { width: 100%; }
+    button:hover { border-color: #4b6599; background: #1a2846; }
+    button.primary {
+      background: linear-gradient(135deg, #2563eb, #0284c7);
+      border-color: #38bdf8;
+      font-weight: 700;
+    }
+    button.primary:hover { filter: brightness(1.1); }
+    .btn-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .toggle-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .toggle-btn.selected {
+      background: #14322b;
+      border-color: var(--emerald);
+      color: #a7f3d0;
+      font-weight: 700;
+    }
+    .toggle-btn.selected-warn {
+      background: #331919;
+      border-color: var(--red);
+      color: #fecaca;
+      font-weight: 700;
+    }
+    .scrubber-wrap { display: flex; align-items: center; gap: 10px; }
+    input[type="range"] { flex: 1; accent-color: var(--blue); }
+
+    .narrator-box {
+      background: #0a1020;
+      border: 1px solid #26385e;
+      border-left: 4px solid var(--amber);
+      border-radius: 8px;
+      padding: 10px 12px;
+      min-height: 76px;
+    }
+    .narrator-tick { font-size: 11px; color: var(--amber); font-weight: 700; text-transform: uppercase; }
+    .narrator-msg { font-size: 13px; margin-top: 3px; color: #f8fafc; }
+
+    .log-list {
+      max-height: 220px;
+      overflow-y: auto;
+      background: #080d19;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px;
+      font-size: 12px;
+    }
+    .log-row {
+      padding: 5px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+      display: flex;
+      gap: 8px;
+      color: var(--muted);
+    }
+    .log-row:hover { background: #141f38; color: var(--text); }
+    .log-row.current { background: #1a2a4d; color: #ffffff; font-weight: 600; }
+    .log-row .tnum {
+      font-family: ui-monospace, monospace;
+      color: var(--blue);
+      min-width: 34px;
+    }
+    .note-box {
+      font-size: 12px;
+      color: var(--muted);
+      background: #0b1222;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-badge">SAMBER v0.4.3</div>
+      <div>
+        <h1>4-Core Silicon Kitchen Debugger</h1>
+        <small>55.5–64.8 MHz ECP5-85F · 8/8 TBs · 3,531/3,531 checks · ~75.4k LUT4 · 36 DSP</small>
+      </div>
+    </div>
+    <div class="race-bar">
+      <div class="metric-pill">
+        <span class="lbl">Cycle</span>
+        <strong id="m-tick">0 / 0</strong>
+      </div>
+      <div class="metric-pill amber">
+        <span class="lbl">4-Core RTL</span>
+        <strong id="m-sam-cyc">0 cyc</strong>
+      </div>
+      <div class="metric-pill">
+        <span class="lbl">1-Core Scalar</span>
+        <strong id="m-base-cyc">0 cyc</strong>
+      </div>
+      <div class="metric-pill win">
+        <span class="lbl">Speedup</span>
+        <strong id="m-speedup">—</strong>
+      </div>
+      <div class="metric-pill win">
+        <span class="lbl">Kitchen / Reheat</span>
+        <strong id="m-kit">—</strong>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- LEFT: Exact Hand-Drawn 2x2 Architecture SVG -->
+    <section class="card">
+      <div class="diagram-head">
+        <div class="legend">
+          <span class="legend-item"><i class="dot" style="background:var(--red)"></i> Forward / Ring Hop (s/s → R)</span>
+          <span class="legend-item"><i class="dot" style="background:var(--blue)"></i> Return / Freeze (s/s → Highway)</span>
+          <span class="legend-item"><i class="dot" style="background:var(--amber)"></i> Gear 1 Reheat / Shadow Prep</span>
+          <span class="legend-item"><i class="dot" style="background:var(--emerald)"></i> Gear 2 Pre-Done Kitchen</span>
+          <span class="legend-item"><i class="dot" style="background:var(--indigo)"></i> Gear 3 Normal Stove</span>
+        </div>
+        <span id="hwy-pill" style="font-size:11px;padding:3px 9px;border-radius:99px;background:#16233d;border:1px solid #2e4570;color:#cbd5e1;">
+          INFO HIGHWAY: IDLE
+        </span>
+      </div>
+
+      <svg id="arch-svg" viewBox="0 0 960 660" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444" />
+          </marker>
+          <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+          </marker>
+        </defs>
+
+        <!-- TOP STORAGE & INFO HIGHWAY (from hand-drawn diagram) -->
+        <rect id="box-l3-0" x="190" y="14" width="160" height="36" rx="7" fill="#111a30" stroke="#334872" stroke-width="1.6"/>
+        <text x="270" y="36" text-anchor="middle" class="hw-label">L3 SHARED FREEZER</text>
+
+        <rect id="box-l3-1" x="590" y="14" width="160" height="36" rx="7" fill="#111a30" stroke="#334872" stroke-width="1.6"/>
+        <text x="670" y="36" text-anchor="middle" class="hw-label">L3 SHARED FREEZER</text>
+
+        <rect id="box-l1-0" x="210" y="56" width="120" height="24" rx="5" fill="#15223e" stroke="#3b5280" stroke-width="1.4"/>
+        <text x="270" y="72" text-anchor="middle" class="box-sub">L1 FRIDGE BANK A</text>
+
+        <rect id="box-l1-1" x="610" y="56" width="120" height="24" rx="5" fill="#15223e" stroke="#3b5280" stroke-width="1.4"/>
+        <text x="670" y="72" text-anchor="middle" class="box-sub">L1 FRIDGE BANK B</text>
+
+        <rect x="785" y="16" width="150" height="36" rx="7" fill="#1b2642" stroke="#f59e0b" stroke-width="1.6"/>
+        <text x="860" y="38" text-anchor="middle" class="hw-label" style="fill:#fbbf24">INFO HIGHWAY</text>
+
+        <!-- Two Horizontal Highway Rails -->
+        <line id="rail-blue" class="wire-base wire-blue" x1="70" y1="90" x2="880" y2="90" />
+        <text x="74" y="85" class="box-sub" style="fill:#7dd3fc">BLUE OUTBOUND RAIL (s/s freeze &amp; fast returns)</text>
+        <line id="rail-red" class="wire-base wire-red" x1="70" y1="118" x2="880" y2="118" />
+        <text x="74" y="114" class="box-sub" style="fill:#fca5a5">RED INBOUND RAIL (coalesced recipes &amp; direct returns → R)</text>
+
+        <!-- Highway Vertical Drops / Risers for all 4 cores -->
+        <!-- Core 0 -->
+        <path id="w-c0-ss-hwy" class="wire-base wire-blue" marker-end="url(#arr-blue)" d="M 130 266 L 130 90" />
+        <path id="w-hwy-c0-r"  class="wire-base wire-red"  marker-end="url(#arr-red)"  d="M 155 118 L 155 165" />
+        <!-- Core 1 -->
+        <path id="w-c1-ss-hwy" class="wire-base wire-blue" marker-end="url(#arr-blue)" d="M 590 266 L 590 90" />
+        <path id="w-hwy-c1-r"  class="wire-base wire-red"  marker-end="url(#arr-red)"  d="M 615 118 L 615 165" />
+        <!-- Core 2 -->
+        <path id="w-c2-ss-hwy" class="wire-base wire-blue" marker-end="url(#arr-blue)" d="M 48 552 L 48 90 L 70 90" />
+        <path id="w-hwy-c2-r"  class="wire-base wire-red"  marker-end="url(#arr-red)"  d="M 442 118 L 442 455 L 230 455" />
+        <!-- Core 3 -->
+        <path id="w-c3-ss-hwy" class="wire-base wire-blue" marker-end="url(#arr-blue)" d="M 910 552 L 910 90 L 880 90" />
+        <path id="w-hwy-c3-r"  class="wire-base wire-red"  marker-end="url(#arr-red)"  d="M 505 118 L 505 455 L 565 455" />
+
+        <!-- CLOCKWISE RED RING (s/s -> R) -->
+        <path id="ring-0-1" class="wire-base wire-red" marker-end="url(#arr-red)" d="M 230 302 L 472 302 L 472 195 L 565 195" />
+        <path id="ring-1-3" class="wire-base wire-red" marker-end="url(#arr-red)" d="M 627 350 L 627 435" />
+        <path id="ring-3-2" class="wire-base wire-red" marker-end="url(#arr-red)" d="M 565 578 L 472 578 L 472 396 L 167 396 L 167 435" />
+        <path id="ring-2-0" class="wire-base wire-red" marker-end="url(#arr-red)" d="M 105 588 L 28 588 L 28 207 L 105 207" />
+
+        <!-- 4 CORES (Generated identically in SVG via JS template or explicit groups) -->
+        <g id="cores-layer"></g>
+
+        <!-- SHARED CENTRAL AUTO-CRYSTALLIZER (1x in middle of 2x2 cores) -->
+        <g id="center-crys-group">
+          <line id="w-crys-c0" class="wire-base wire-rail" x1="422" y1="346" x2="395" y2="335" />
+          <line id="w-crys-c1" class="wire-base wire-rail" x1="538" y1="346" x2="565" y2="335" />
+          <line id="w-crys-c2" class="wire-base wire-rail" x1="422" y1="370" x2="395" y2="455" />
+          <line id="w-crys-c3" class="wire-base wire-rail" x1="538" y1="370" x2="565" y2="455" />
+          <rect id="box-center-crys" x="422" y="330" width="116" height="54" rx="8" fill="#171f36" stroke="#f59e0b" stroke-width="1.8" />
+          <text x="480" y="347" text-anchor="middle" class="box-sub" style="fill:#fbbf24;font-weight:700;font-size:9.5px">CRYSTALLIZER</text>
+          <text id="center-crys-owner" x="480" y="361" text-anchor="middle" class="box-sub" style="fill:#cbd5e1;font-size:9px">OWNER: CORE 0</text>
+          <text id="center-crys-status" x="480" y="375" text-anchor="middle" class="box-sub" style="fill:#94a3b8;font-size:8.5px">IDLE · 0 DSP</text>
+        </g>
+
+        <!-- Animated Packet Badges Layer -->
+        <g id="packets-layer"></g>
+      </svg>
+    </section>
+
+    <!-- RIGHT: Controls, Tick Narrator & Timeline -->
+    <aside class="controls-stack">
+      <section class="card">
+        <label class="sec-title" for="preset-select">1. Pick a Verified v0.4.3 RTL Test</label>
+        <select id="preset-select">
+          <option value="T1_COLD_MAP">T1: ProgA Cold Map64 (328 vs 1162 cyc · 3.54x)</option>
+          <option value="T2_AMBER_REHEAT">T2: ProgB 4/4 Gear 1 Amber Reheat (267 vs 1162 · 4.35x)</option>
+          <option value="T3_CORE2_FRESH">T3: ProgB Core 2 Fresh Map64 (323 vs 1162 · 3.60x)</option>
+          <option value="T5_AUTO_REDUCE">T5: ProgD Auto REDUCE_ADD (193 vs 582 · 3.02x)</option>
+          <option value="T4_ALIAS_GUARD">T4: ProgC Alias Guard → Gear 3 Stove (593 cyc · Safe)</option>
+        </select>
+
+        <div style="margin-top:12px;">
+          <label class="sec-title">2. Verified Fabric Telemetry (tb_samber_4core_top)</label>
+          <div style="font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:#0a1020;border:1px solid #243352;border-radius:8px;padding:7px 9px;color:#cbd5e1;display:flex;flex-wrap:wrap;gap:8px 12px;">
+            <span>RingHops: <strong style="color:#fca5a5">44</strong></span>
+            <span>HwyBcasts: <strong style="color:#fbbf24">10</strong></span>
+            <span>DirectReturns: <strong style="color:#7dd3fc">12</strong></span>
+            <span>CrysOK: <strong style="color:#6ee7b7">4</strong></span>
+            <span>CrysRej: <strong style="color:#f87171">1</strong></span>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:5px;">
+            PatID: <code style="color:#fbbf24">0x8c9e301d2d3b53ae</code> · <code>r0=0</code> hardwired · 1 chunk/cyc stream
+          </div>
+        </div>
+
+        <div style="margin-top:12px;">
+          <label class="sec-title">3. Step Through Clock Ticks</label>
+          <div class="btn-row">
+            <button id="btn-play" class="primary" type="button">Play</button>
+            <button id="btn-prev" type="button">◀ -1</button>
+            <button id="btn-next" type="button">+1 ▶</button>
+            <button id="btn-reset" type="button">Reset</button>
+          </div>
+          <div class="scrubber-wrap" style="margin-top:10px;">
+            <input id="tick-slider" type="range" min="0" max="10" value="0" />
+            <select id="speed-select" style="width:auto;padding:4px 8px;font-size:12px;">
+              <option value="750">0.5x</option>
+              <option value="420" selected>1x</option>
+              <option value="180">2x</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <label class="sec-title">What's Happening Right Now (Plain English)</label>
+        <div class="narrator-box">
+          <div id="narrator-tick" class="narrator-tick">Tick 0 — Ready</div>
+          <div id="narrator-msg" class="narrator-msg">Press Play or +1 Tick to watch packets move through your 4-Chef layout.</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <label class="sec-title">Tick-by-Tick Event Log (Click any line to jump)</label>
+        <div id="log-list" class="log-list"></div>
+      </section>
+
+      <div class="note-box">
+        <strong>Real Silicon Mapping (v0.4.3):</strong> Pipelined Stove (<code>64.0 MHz</code>), 5-stage Kitchen (<code>64.8 MHz</code>, <code>II=1</code>), shared central Crystallizer (<code>55.5 MHz</code>, <code>0 DSP</code>), filing-cabinet fridges (<code>83.7 MHz</code>, <code>k0 &lt; k1</code>), verified in Icarus Verilog 12.0 (<code>3,531/3,531</code> checks, <code>0</code> warnings).
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // =========================================================================
+    // Pure Simulation Trace Engine (Zero DOM dependency so Node can verify it!)
+    // =========================================================================
+    const CORE_COORDS = [
+      { id: 0, name: 'CORE 0 (TL)', x: 80,  y: 145 },
+      { id: 1, name: 'CORE 1 (TR)', x: 540, y: 145 },
+      { id: 2, name: 'CORE 2 (BL)', x: 80,  y: 415 },
+      { id: 3, name: 'CORE 3 (BR)', x: 540, y: 415 }
+    ];
+
+    function makeIdleCore(id, conf = 2, bayA = '—', bayB = '—') {
+      return {
+        id,
+        rState: 'FREE', rNote: 'idle',
+        c1Mode: 'IDLE', c1Note: 'waiting', bayA, bayB,
+        c2State: 'IDLE', c2Note: 'ready', conf,
+        ssState: 'IDLE', ssNote: 'idle'
+      };
+    }
+
+    function cloneState(s) {
+      return JSON.parse(JSON.stringify(s));
+    }
+
+    function buildScenarioTrace(presetId) {
+      const frames = [];
+      let baseCycles = 0;
+      let samberCycles = 0;
+      let kitRuns = '—';
+      let reheatHits = '—';
+
+      const pushFrame = (tick, samTotal, msg, cores, wires = [], hwyLabel = 'IDLE', packets = []) => {
+        frames.push({
+          tick,
+          samTotal,
+          msg,
+          cores: cloneState(cores),
+          wires: [...wires],
+          hwyLabel,
+          packets: [...packets]
+        });
+      };
+
+      if (presetId === 'T1_COLD_MAP') {
+        baseCycles = 1162;
+        samberCycles = 328;
+        kitRuns = '4';
+        reheatHits = '0';
+
+        let c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, '—', '—'));
+        c[0].c1Mode = 'G3'; c[0].c1Note = 'ProgA raw';
+        c[0].c2State = 'WATCH'; c[0].c2Note = 'capture pc8..21';
+        pushFrame(0, 0, 'Unannotated ProgA (64-element Map) starts on Core 0 Gear 3 Stove. C/2 Auto-Crystallizer passively records loop body (16-inst buffer).', c, ['c0-c1-c2'], 'AUTO-CRYSTALLIZE');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, '—', '—'));
+        c[0].c2State = 'CRYSTAL'; c[0].c2Note = 'PatID ready';
+        c[0].ssState = 'SEND'; c[0].ssNote = 'ring 0→1→3→2';
+        c[1].rState = 'RECV'; c[1].rNote = 'slice 1 (16)';
+        c[2].rState = 'RECV'; c[2].rNote = 'slice 2 (16)';
+        c[3].rState = 'RECV'; c[3].rNote = 'slice 3 (16)';
+        pushFrame(58, 58, 'Wall #2 Crystallizer proves ProgA safe (no alias), emits PatID 0x8c9e301d2d3b53ae, locks a_base, and splits 4×16 slices clockwise around the ring (0→1→3→2).', c, ['c0-c2-ss', 'ring-0-1', 'ring-1-3', 'ring-3-2'], 'RING SPLIT');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, '—', '—'));
+        [0, 1, 2, 3].forEach((i) => {
+          c[i].c2State = 'SEAL'; c[i].c2Note = 'buf in0/in1';
+          c[i].c1Mode = 'IDLE'; c[i].c1Note = 'CS_SEAL_WAIT';
+        });
+        pushFrame(155, 155, 'Single-pass SRAM read: each core computes its 64-bit Amber Piece Seal while caching (in0, in1) into local s_in0_buf/s_in1_buf (eliminating the old double SRAM read).', c, ['c0-c2-c1', 'c1-c2-c1', 'c2-c2-c1', 'c3-c2-c1'], 'SEAL + BUFFER');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, 'ProgA', '—'));
+        [0, 1, 2, 3].forEach((i) => {
+          c[i].c2State = 'LOAD'; c[i].c2Note = 'Bay A swap';
+          c[i].c1Mode = 'G2'; c[i].c1Note = '1 chunk/cyc';
+        });
+        pushFrame(220, 220, 'Info Highway coalesces worker recipe misses into 1 broadcast. All 4 cores swap Bay A in 1 cycle and stream u_kitchen at 1 chunk/cycle from local input buffers (CS_STREAM_LAUNCH).', c, ['w-c0-ss-hwy', 'rail-blue', 'rail-red', 'w-hwy-c1-r', 'w-hwy-c2-r', 'w-hwy-c3-r'], 'HWY BROADCAST');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, 'ProgA', '—'));
+        [1, 2, 3].forEach((i) => { c[i].ssState = 'SEND'; c[i].ssNote = 'WB + ret'; });
+        c[0].rState = 'RECV'; c[0].rNote = 'all 4 done';
+        c[0].c2State = 'HIJACK'; c[0].c2Note = 'save L3 dish';
+        pushFrame(328, 328, 'CS_DRAIN → CS_WB_OUT writes results, L3 Dish Freezer caches all 4 Amber-sealed slices, and direct Highway returns finish in 328 cycles vs 1162 scalar (3.54x speedup).', c, ['w-c1-ss-hwy', 'w-c2-ss-hwy', 'w-c3-ss-hwy', 'rail-blue', 'w-hwy-c0-r'], 'DONE (3.54x)');
+      } else if (presetId === 'T2_AMBER_REHEAT') {
+        baseCycles = 1162;
+        samberCycles = 267;
+        kitRuns = '0';
+        reheatHits = '4/4';
+
+        let c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, 'ProgA', '—'));
+        c[0].c1Mode = 'G3'; c[0].c1Note = 'ProgB r9..15';
+        c[0].c2State = 'MATCH'; c[0].c2Note = 'same PatID!';
+        pushFrame(0, 0, 'ProgB arrives on Core 0 using completely different registers (r9..r15) and a brand-new output buffer (0x500), but the exact same input data.', c, ['c0-c1-c2'], 'SAME PATID');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, 'ProgA', '—'));
+        c[0].ssState = 'SEND'; c[0].ssNote = 'ring split';
+        [1, 2, 3].forEach((i) => { c[i].rState = 'RECV'; c[i].rNote = 'slice ' + i; });
+        pushFrame(72, 72, 'Register-stripping matches PatID 0x8c9e301d2d3b53ae. Core 0 dispatches 4×16 slices clockwise around the ring (0→1→3→2).', c, ['c0-c2-ss', 'ring-0-1', 'ring-1-3', 'ring-3-2'], 'RING SPLIT');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 3, 'ProgA', '—'));
+        [0, 1, 2, 3].forEach((i) => {
+          c[i].c1Mode = 'G1'; c[i].c1Note = 'SEAL HIT!';
+          c[i].c2State = 'REHEAT'; c[i].c2Note = '0 math ops';
+        });
+        pushFrame(175, 175, '4/4 AMBER SEAL HITS: Every core hits the Dish Freezer (Gear 1 reheat) and copies cached 16-word answers straight to 0x500 via CS_G1_COPY_WR — 0 kitchen runs!', c, ['rail-blue', 'rail-red', 'w-hwy-c0-r', 'w-hwy-c1-r', 'w-hwy-c2-r', 'w-hwy-c3-r'], '4/4 GEAR 1 REHEAT');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 3, 'ProgA', '—'));
+        c[0].rState = 'RECV'; c[0].rNote = 'all 4 done';
+        c[0].c2State = 'HIJACK'; c[0].c2Note = 'commit PC';
+        pushFrame(267, 267, 'DONE in 267 cycles vs 1162 1-core scalar baseline (4.35x speedup, 0 kitchen runs!).', c, ['w-c1-ss-hwy', 'w-c2-ss-hwy', 'w-c3-ss-hwy', 'rail-blue', 'w-hwy-c0-r'], 'DONE (4.35x)');
+      } else if (presetId === 'T3_CORE2_FRESH') {
+        baseCycles = 1162;
+        samberCycles = 323;
+        kitRuns = '4';
+        reheatHits = '0';
+
+        let c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, '—', '—'));
+        c[2].c1Mode = 'G3'; c[2].c1Note = 'ProgB fresh';
+        c[2].c2State = 'CRYSTAL'; c[2].c2Note = 'same PatID';
+        pushFrame(0, 0, 'ProgB starts on Core 2 (BL) with brand-new data in Core 2 SRAM (0x800/0x900 → 0xA00) and new scalars (k1=7, k2=9, k3=100).', c, ['c2-c1-c2'], 'MASTER: CORE 2');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, '—', '—'));
+        c[2].ssState = 'SEND'; c[2].ssNote = 'ring 2→0→1→3';
+        [0, 1, 3].forEach((i) => { c[i].rState = 'RECV'; c[i].rNote = 'fresh slice'; });
+        pushFrame(78, 78, 'Core 2 becomes master and splits work clockwise around the ring (2→0→1→3). Seal misses on fresh data; recipe matches PatID 0x8c9e301d2d3b53ae.', c, ['c2-c2-ss', 'ring-2-0', 'ring-0-1', 'ring-1-3'], 'RING 2→0→1→3');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, 'ProgA', '—'));
+        [0, 1, 2, 3].forEach((i) => {
+          c[i].c1Mode = 'G2'; c[i].c1Note = '1 chunk/cyc';
+          c[i].c2State = 'STREAM'; c[i].c2Note = 's_in0/1_buf';
+        });
+        pushFrame(205, 205, 'All 4 cores stream the pre-done kitchen at 1 chunk/cycle directly from local s_in0_buf/s_in1_buf, then drain and write back via CS_WB_OUT.', c, ['c0-c2-c1', 'c1-c2-c1', 'c2-c2-c1', 'c3-c2-c1'], 'GEAR 2 STREAM');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, 'ProgA', '—'));
+        c[2].rState = 'RECV'; c[2].rNote = 'all 4 done';
+        c[2].c2State = 'HIJACK'; c[2].c2Note = 'commit PC';
+        pushFrame(323, 323, 'DONE in 323 cycles vs 1162 1-core scalar baseline (3.60x speedup).', c, ['w-c0-ss-hwy', 'w-c1-ss-hwy', 'w-c3-ss-hwy', 'rail-blue', 'w-hwy-c2-r'], 'DONE (3.60x)');
+      } else if (presetId === 'T5_AUTO_REDUCE') {
+        baseCycles = 582;
+        samberCycles = 193;
+        kitRuns = '4';
+        reheatHits = '0';
+
+        let c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, '—', '—'));
+        c[0].c1Mode = 'G3'; c[0].c1Note = 'ProgD loop';
+        c[0].c2State = 'CRYSTAL'; c[0].c2Note = 'REDUCE_ADD';
+        pushFrame(0, 0, 'ProgD (r4 += (d_arr[i]^2) ^ 0x5A) starts on Core 0. Input array sits in remote Core 3 SRAM (0xC00). C/2 classifies it as REDUCE_ADD.', c, ['c0-c1-c2'], 'REDUCE_ADD');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, '—', '—'));
+        c[0].ssState = 'SEND'; c[0].ssNote = 'ring 0→1→3→2';
+        [1, 2, 3].forEach((i) => { c[i].rState = 'RECV'; c[i].rNote = 'slice ' + i; });
+        pushFrame(48, 48, 'Core 0 dispatches 4×16 reduction slices around the ring. v0.4.1 seal_is_local checks s_abase (bank 3) instead of s_obase (bank 0) so remote/local reads never mix up.', c, ['c0-c2-ss', 'ring-0-1', 'ring-1-3', 'ring-3-2'], 'CROSS-BANK SEAL');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, 'ProgD', '—'));
+        [0, 1, 2, 3].forEach((i) => {
+          c[i].c1Mode = 'G2'; c[i].c1Note = '1 chunk/cyc';
+          c[i].c2State = 'REDUCE'; c[i].c2Note = 'sum s_psum';
+        });
+        pushFrame(128, 128, 'Each core streams d_arr[i] at 1 chunk/cycle from s_in0_buf and accumulates its partial sum into s_psum (no SRAM writes needed!).', c, ['c0-c2-c1', 'c1-c2-c1', 'c2-c2-c1', 'c3-c2-c1'], 'GEAR 2 REDUCE');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, 'ProgD', '—'));
+        c[0].rState = 'RECV'; c[0].rNote = 'm_reduce_acc';
+        c[0].c2State = 'HIJACK'; c[0].c2Note = 'r4=4269256';
+        pushFrame(193, 193, 'Direct Highway returns deliver all 3 worker partial sums to Core 0 (m_reduce_acc, no double-delivery). DONE in 193 cycles vs 582 scalar (3.02x speedup).', c, ['w-c1-ss-hwy', 'w-c2-ss-hwy', 'w-c3-ss-hwy', 'rail-blue', 'w-hwy-c0-r'], 'DONE (3.02x)');
+      } else {
+        // T4_ALIAS_GUARD
+        baseCycles = 593;
+        samberCycles = 593;
+        kitRuns = '0';
+        reheatHits = '0';
+
+        let c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, '—', '—'));
+        c[0].rState = 'RECV'; c[0].rNote = 'ProgC 0x300';
+        c[0].c2State = 'REJECT'; c[0].c2Note = 'REJ_ALIAS!';
+        pushFrame(0, 0, 'ProgC (arr[i+1] = arr[i]*3 + 1) hits a loop-carried memory dependency. C/2 Auto-Crystallizer immediately flags REJ_ALIAS (CrysRej=1).', c, ['c0-r-c2'], 'REJ_ALIAS');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, '—', '—'));
+        c[0].c1Mode = 'G3'; c[0].c1Note = 'r0=0 safe';
+        c[0].c2State = 'BYPASS'; c[0].c2Note = 'Gear 3 only';
+        pushFrame(260, 260, 'Core 0 safely executes all 64 iterations in order on the Gear 3 Scalar Stove with hardwired r0 = 0. Cores 1, 2, 3 remain completely free.', c, ['c0-c2-c1'], 'GEAR 3 STOVE');
+
+        c = [0, 1, 2, 3].map((i) => makeIdleCore(i, 2, '—', '—'));
+        c[0].ssState = 'OUT'; c[0].ssNote = '65/65 exact';
+        pushFrame(593, 593, 'DONE in 593 cycles — all 65 values (0x300..0x340) match bit-exact. Proves SAMBER never silently parallelizes unsafe code.', c, ['c0-c1-c2', 'c0-c2-ss'], 'SAFE DONE');
+      }
+
+      return {
+        presetId,
+        baseCycles,
+        samberCycles,
+        kitRuns,
+        reheatHits,
+        frames
+      };
+    }
+
+    // =========================================================================
+    // Browser UI Rendering (Guarded for headless Node syntax & trace tests)
+    // =========================================================================
+    if (typeof document !== 'undefined') {
+      const coresLayer = document.getElementById('cores-layer');
+
+      function initSvgCores() {
+        let html = '';
+        for (const c of CORE_COORDS) {
+          const x = c.x, y = c.y;
+          html += `
+            <g id="core-g-${c.id}">
+              <rect class="core-box" x="${x}" y="${y}" width="340" height="225" />
+              <text x="${x + 14}" y="${y + 18}" class="core-label">${c.name}</text>
+
+              <!-- Internal Red Arrows (R->C1, R->ss, ss->C2, C1->C2) -->
+              <line id="c${c.id}-r-c1"  class="wire-base wire-red" marker-end="url(#arr-red)" x1="${x+150}" y1="${y+55}" x2="${x+190}" y2="${y+55}" />
+              <line id="c${c.id}-r-ss"  class="wire-base wire-red" marker-end="url(#arr-red)" x1="${x+76}"  y1="${y+104}" x2="${x+76}"  y2="${y+121}" />
+              <line id="c${c.id}-ss-c2" class="wire-base wire-red" marker-end="url(#arr-red)" x1="${x+150}" y1="${y+156}" x2="${x+190}" y2="${y+156}" />
+              <line id="c${c.id}-c1-c2" class="wire-base wire-red" marker-end="url(#arr-red)" x1="${x+242}" y1="${y+104}" x2="${x+242}" y2="${y+121}" />
+
+              <!-- Internal Blue Arrows (C2->C1, C2->ss, C1->R, ss->R, plus R->C2 shortcut) -->
+              <line id="c${c.id}-c2-c1" class="wire-base wire-blue" marker-end="url(#arr-blue)" x1="${x+262}" y1="${y+121}" x2="${x+262}" y2="${y+104}" />
+              <line id="c${c.id}-c2-ss" class="wire-base wire-blue" marker-end="url(#arr-blue)" x1="${x+190}" y1="${y+170}" x2="${x+150}" y2="${y+170}" />
+              <line id="c${c.id}-c1-r"  class="wire-base wire-blue" marker-end="url(#arr-blue)" x1="${x+190}" y1="${y+69}"  x2="${x+150}" y2="${y+69}" />
+              <line id="c${c.id}-ss-r"  class="wire-base wire-blue" marker-end="url(#arr-blue)" x1="${x+98}"  y1="${y+121}" x2="${x+98}"  y2="${y+104}" />
+              <line id="c${c.id}-r-c2"  class="wire-base wire-red"  marker-end="url(#arr-red)"  x1="${x+150}" y1="${y+96}"  x2="${x+192}" y2="${y+126}" />
+
+              <!-- R Box (Top-Left) -->
+              <rect id="c${c.id}-box-R" class="sub-box" x="${x+25}" y="${y+24}" width="125" height="80" />
+              <text x="${x+35}" y="${y+42}" class="box-title" style="fill:#fca5a5">R (Inbound)</text>
+              <text id="c${c.id}-r-state" x="${x+35}" y="${y+62}" class="box-sub">FREE</text>
+              <text id="c${c.id}-r-note"  x="${x+35}" y="${y+80}" class="box-sub">idle</text>
+
+              <!-- C/1 Box (Top-Right) -->
+              <rect id="c${c.id}-box-C1" class="sub-box" x="${x+190}" y="${y+24}" width="125" height="80" />
+              <text x="${x+200}" y="${y+42}" class="box-title" style="fill:#6ee7b7">C/1 (Chef)</text>
+              <text id="c${c.id}-c1-mode" x="${x+200}" y="${y+58}" class="box-sub">IDLE</text>
+              <rect id="c${c.id}-bayA-pill" class="bay-pill" x="${x+198}" y="${y+66}" width="52" height="28" />
+              <text id="c${c.id}-bayA" x="${x+224}" y="${y+84}" text-anchor="middle" class="box-sub">A:—</text>
+              <rect id="c${c.id}-bayB-pill" class="bay-pill" x="${x+254}" y="${y+66}" width="52" height="28" />
+              <text id="c${c.id}-bayB" x="${x+280}" y="${y+84}" text-anchor="middle" class="box-sub">B:—</text>
+
+              <!-- s/s Box (Bottom-Left) -->
+              <rect id="c${c.id}-box-SS" class="sub-box" x="${x+25}" y="${y+121}" width="125" height="84" />
+              <text x="${x+35}" y="${y+140}" class="box-title" style="fill:#7dd3fc">s/s (Outbound)</text>
+              <text id="c${c.id}-ss-state" x="${x+35}" y="${y+162}" class="box-sub">IDLE</text>
+              <text id="c${c.id}-ss-note"  x="${x+35}" y="${y+182}" class="box-sub">idle</text>
+
+              <!-- C/2(SC) Box (Bottom-Right) -->
+              <rect id="c${c.id}-box-C2" class="sub-box" x="${x+190}" y="${y+121}" width="125" height="84" />
+              <text x="${x+200}" y="${y+140}" class="box-title" style="fill:#fcd34d">C/2 (Assistant)</text>
+              <text id="c${c.id}-c2-state" x="${x+200}" y="${y+160}" class="box-sub">IDLE</text>
+              <text id="c${c.id}-c2-note"  x="${x+200}" y="${y+177}" class="box-sub">ready</text>
+              <text id="c${c.id}-c2-conf"  x="${x+200}" y="${y+195}" class="box-sub" style="fill:#fbbf24">Conf: 2/3</text>
+            </g>`;
+        }
+        coresLayer.innerHTML = html;
+      }
+
+      let currentPreset = 'T1_COLD_MAP';
+      let trace = null;
+      let frameIdx = 0;
+      let timer = null;
+
+      const elPreset = document.getElementById('preset-select');
+      const elPlay = document.getElementById('btn-play');
+      const elPrev = document.getElementById('btn-prev');
+      const elNext = document.getElementById('btn-next');
+      const elReset = document.getElementById('btn-reset');
+      const elSlider = document.getElementById('tick-slider');
+      const elSpeed = document.getElementById('speed-select');
+      const elLogList = document.getElementById('log-list');
+
+      function stopPlay() {
+        if (timer) { clearInterval(timer); timer = null; }
+        elPlay.textContent = 'Play';
+      }
+
+      function rebuildTrace() {
+        stopPlay();
+        trace = buildScenarioTrace(currentPreset);
+        frameIdx = 0;
+        elSlider.max = String(trace.frames.length - 1);
+        elSlider.value = '0';
+
+        elLogList.innerHTML = trace.frames.map((f, idx) =>
+          `<div class="log-row" data-idx="${idx}"><span class="tnum">C${f.tick}</span><span>${f.msg}</span></div>`
+        ).join('');
+
+        elLogList.querySelectorAll('.log-row').forEach((row) => {
+          row.addEventListener('click', () => {
+            stopPlay();
+            frameIdx = Number(row.dataset.idx);
+            renderFrame();
+          });
+        });
+        renderFrame();
+      }
+
+      function renderFrame() {
+        const f = trace.frames[frameIdx];
+        elSlider.value = String(frameIdx);
+
+        document.getElementById('m-tick').textContent = `${f.tick} / ${trace.samberCycles}`;
+        document.getElementById('m-sam-cyc').textContent = `${trace.samberCycles} cyc`;
+        document.getElementById('m-base-cyc').textContent = `${trace.baseCycles} cyc`;
+        document.getElementById('m-speedup').textContent = trace.presetId === 'T4_ALIAS_GUARD'
+          ? 'Safe G3'
+          : `${(trace.baseCycles / trace.samberCycles).toFixed(2)}x`;
+        document.getElementById('m-kit').textContent = `K:${trace.kitRuns} · R:${trace.reheatHits}`;
+        document.getElementById('hwy-pill').textContent = `INFO HIGHWAY: ${f.hwyLabel}`;
+
+        document.getElementById('narrator-tick').textContent = `Cycle ${f.tick} — ${f.hwyLabel}`;
+        document.getElementById('narrator-msg').textContent = f.msg;
+
+        // Update shared central Auto-Crystallizer visual state
+        const crysBox = document.getElementById('box-center-crys');
+        const crysOwnerEl = document.getElementById('center-crys-owner');
+        const crysStatusEl = document.getElementById('center-crys-status');
+        const ownerCore = trace.presetId === 'T3_CORE2_FRESH' ? 2 : 0;
+        if (crysBox && crysOwnerEl && crysStatusEl) {
+          crysOwnerEl.textContent = `OWNER: CORE ${ownerCore}`;
+          const isRej = f.hwyLabel.includes('REJ') || f.cores.some((c) => c.c2State === 'REJECT');
+          const isHot = f.cores.some((c) => ['WATCH', 'CRYSTAL', 'MATCH'].includes(c.c2State));
+          if (isRej) {
+            crysBox.setAttribute('fill', '#33161a');
+            crysBox.setAttribute('stroke', '#ef4444');
+            crysStatusEl.textContent = 'REJ_ALIAS · SAFE';
+            crysStatusEl.style.fill = '#fca5a5';
+          } else if (isHot) {
+            crysBox.setAttribute('fill', '#2b1e0a');
+            crysBox.setAttribute('stroke', '#f59e0b');
+            crysStatusEl.textContent = f.hwyLabel.slice(0, 14);
+            crysStatusEl.style.fill = '#fde68a';
+          } else {
+            crysBox.setAttribute('fill', '#171f36');
+            crysBox.setAttribute('stroke', '#475569');
+            crysStatusEl.textContent = 'SNOOP · 0 DSP';
+            crysStatusEl.style.fill = '#94a3b8';
+          }
+        }
+
+        // Clear wire highlights, then apply active wires
+        document.querySelectorAll('.wire-base').forEach((el) => el.classList.remove('wire-active'));
+        for (const wid of f.wires) {
+          const w = document.getElementById(wid);
+          if (w) w.classList.add('wire-active');
+        }
+
+        // Update all 4 cores
+        for (const cs of f.cores) {
+          const boxR = document.getElementById(`c${cs.id}-box-R`);
+          const boxC1 = document.getElementById(`c${cs.id}-box-C1`);
+          const boxSS = document.getElementById(`c${cs.id}-box-SS`);
+          const boxC2 = document.getElementById(`c${cs.id}-box-C2`);
+
+          boxR.setAttribute('class', 'sub-box' + (cs.rState !== 'FREE' ? ' active-R' : ''));
+          boxSS.setAttribute('class', 'sub-box' + (cs.ssState !== 'IDLE' ? ' active-SS' : ''));
+          boxC2.setAttribute('class', 'sub-box' + (cs.c2State !== 'IDLE' ? ' active-C2' : ''));
+
+          let c1Cls = 'sub-box';
+          if (cs.c1Mode === 'G1') c1Cls += ' active-G1';
+          if (cs.c1Mode === 'G2') c1Cls += ' active-G2';
+          if (cs.c1Mode === 'G3') c1Cls += ' active-G3';
+          boxC1.setAttribute('class', c1Cls);
+
+          document.getElementById(`c${cs.id}-r-state`).textContent = cs.rState;
+          document.getElementById(`c${cs.id}-r-note`).textContent = cs.rNote;
+          document.getElementById(`c${cs.id}-c1-mode`).textContent = `${cs.c1Mode} · ${cs.c1Note}`;
+          document.getElementById(`c${cs.id}-bayA`).textContent = `A:${cs.bayA}`;
+          document.getElementById(`c${cs.id}-bayB`).textContent = `B:${cs.bayB}`;
+          document.getElementById(`c${cs.id}-bayA-pill`).setAttribute('class', 'bay-pill' + (cs.bayA !== '—' ? ' hot' : ''));
+          document.getElementById(`c${cs.id}-bayB-pill`).setAttribute('class', 'bay-pill' + (cs.bayB !== '—' ? ' shadow' : ''));
+          document.getElementById(`c${cs.id}-ss-state`).textContent = cs.ssState;
+          document.getElementById(`c${cs.id}-ss-note`).textContent = cs.ssNote;
+          document.getElementById(`c${cs.id}-c2-state`).textContent = cs.c2State;
+          document.getElementById(`c${cs.id}-c2-note`).textContent = cs.c2Note;
+          const dots = '●'.repeat(cs.conf) + '○'.repeat(3 - cs.conf);
+          document.getElementById(`c${cs.id}-c2-conf`).textContent = `Conf: [${dots}] ${cs.conf}/3`;
+        }
+
+        elLogList.querySelectorAll('.log-row').forEach((row, idx) => {
+          row.classList.toggle('current', idx === frameIdx);
+        });
+      }
+
+      elPreset.addEventListener('change', () => {
+        currentPreset = elPreset.value;
+        rebuildTrace();
+      });
+      elPrev.addEventListener('click', () => {
+        stopPlay();
+        if (frameIdx > 0) { frameIdx--; renderFrame(); }
+      });
+      elNext.addEventListener('click', () => {
+        stopPlay();
+        if (frameIdx < trace.frames.length - 1) { frameIdx++; renderFrame(); }
+      });
+      elReset.addEventListener('click', () => {
+        stopPlay();
+        frameIdx = 0;
+        renderFrame();
+      });
+      elSlider.addEventListener('input', () => {
+        stopPlay();
+        frameIdx = Number(elSlider.value);
+        renderFrame();
+      });
+      elPlay.addEventListener('click', () => {
+        if (timer) { stopPlay(); return; }
+        if (frameIdx >= trace.frames.length - 1) frameIdx = 0;
+        elPlay.textContent = 'Pause';
+        timer = setInterval(() => {
+          if (frameIdx < trace.frames.length - 1) {
+            frameIdx++;
+            renderFrame();
+          } else {
+            stopPlay();
+          }
+        }, Number(elSpeed.value));
+      });
+
+      initSvgCores();
+      rebuildTrace();
+    }
+  </script>
+</body>
+</html>

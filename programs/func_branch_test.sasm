@@ -1,0 +1,43 @@
+// SAMBER v0.5 Workload 3: Functions, Branches & Extended ALU Verification
+// Exercises CALL, RET, JMP, BEQ, BNE, BGE, AND, OR, SLT, SLL, SRA
+// Stores 6 verified values to 0x0800..0x0805 (Bank 0)
+
+    LI   r1, 0x0800       // output base
+    LI   r2, 0x0F0F
+    LI   r3, 0x00FF
+    AND  r4, r2, r3       // 0x000F
+    OR   r5, r2, r3       // 0x0FFF
+    STORE r1, r4, 0       // [0x0800] = 0x000F
+    STORE r1, r5, 1       // [0x0801] = 0x0FFF
+
+    LI   r6, -8
+    LI   r7, 2
+    SLT  r8, r6, r7       // 1 (-8 < 2)
+    SLL  r9, r7, r7       // 2 << 2 = 8
+    SRA  r10, r6, r7      // -8 >>> 2 = -2 (0xFFFFFFFE)
+    STORE r1, r8, 2       // [0x0802] = 1
+    STORE r1, r9, 3       // [0x0803] = 8
+    STORE r1, r10, 4      // [0x0804] = -2
+
+    // Call helper subroutine twice with r14 link reg, testing BEQ/BNE/BGE/JMP
+    LI   r11, 10
+    CALL r14, add_triple
+    BEQ  r11, r11, ok_beq
+    LI   r11, 999
+ok_beq:
+    BNE  r11, r0, ok_bne
+    LI   r11, 888
+ok_bne:
+    BGE  r11, r7, ok_bge
+    LI   r11, 777
+ok_bge:
+    CALL r14, add_triple
+    JMP  store_done
+
+add_triple:
+    ADDI r11, r11, 3
+    RET  r14
+
+store_done:
+    STORE r1, r11, 5      // [0x0805] = 16
+    HALT

@@ -1,0 +1,29 @@
+// SAMBER v0.5 Real Workload 1: 256-Pixel Dual-Image Blend / Filter
+// Computes out[i] = ((A[i] * 3 + B[i] * 5) ^ (A[i] >>> 2)) + 42 for i = 0..255
+// Core 0 Bank 0 (14-bit global word addresses: 0x0000, 0x0200 -> 0x0400)
+
+    LI   r1, 0x0000       // A base (Bank 0)
+    LI   r2, 0x0200       // B base (Bank 0)
+    LI   r3, 0x0400       // Out base (Bank 0)
+    LI   r4, 0            // i = 0
+    LI   r5, 256          // limit = 256
+    LI   r6, 3            // k1 = 3
+    LI   r7, 5            // k2 = 5
+    LI   r8, 42           // k3 = 42
+
+loop:
+    ADD  r10, r1, r4
+    LOAD r10, r10, 0      // a = A[i]
+    ADD  r11, r2, r4
+    LOAD r11, r11, 0      // b = B[i]
+    MUL  r12, r10, r6     // a * 3
+    MUL  r11, r11, r7     // b * 5
+    ADD  r12, r12, r11    // a*3 + b*5
+    SHRI r10, r10, 2      // a >>> 2
+    XOR  r12, r12, r10    // (a*3 + b*5) ^ (a >>> 2)
+    ADD  r12, r12, r8     // + 42
+    ADD  r14, r3, r4
+    STORE r14, r12, 0     // out[i] = result
+    ADDI r4, r4, 1
+    BLT  r4, r5, loop
+    HALT
